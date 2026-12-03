@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   createRegistrySource,
   createScrapeTarget,
@@ -195,12 +196,44 @@ export default function ScrapingRegistryPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [refreshProgress, setRefreshProgress] = useState(null);
   const [syncingTargetId, setSyncingTargetId] = useState(null);
+  const [openMenu, setOpenMenu] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [selectedTargetIds, setSelectedTargetIds] = useState([]);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [regionsImporting, setRegionsImporting] = useState(false);
   const importInputRef = useRef(null);
   const importRegionsInputRef = useRef(null);
+  const menuRef = useRef(null);
+  const menuTriggerRef = useRef(null);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    menuRef.current?.querySelector("button:not(:disabled)")?.focus();
+    const closeOnOutsideClick = (event) => {
+      if (!menuRef.current?.contains(event.target) &&
+          !menuTriggerRef.current?.contains(event.target)) setOpenMenu(null);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") {
+        setOpenMenu(null);
+        menuTriggerRef.current?.focus();
+      }
+    };
+    const closeMenu = () => setOpenMenu(null);
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("resize", closeMenu);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("resize", closeMenu);
+    };
+  }, [openMenu]);
+
+  useEffect(() => setOpenMenu(null),
+    [state, query, platformFilter, marketFilter, statusFilter, lastResultFilter, targets]);
 
   const load = async () => {
     try {
@@ -367,7 +400,18 @@ export default function ScrapingRegistryPage() {
     }
   };
 
+  const toggleRowMenu = (row, button) => {
+    const rect = button.getBoundingClientRect();
+    menuTriggerRef.current = button;
+    setOpenMenu((current) => current?.row.id === row.id ? null : {
+      row,
+      top: rect.bottom + 4 + 132 > window.innerHeight ? rect.top - 132 : rect.bottom + 4,
+      right: Math.max(8, window.innerWidth - rect.right),
+    });
+  };
+
   const syncTarget = async (row) => {
+    setOpenMenu(null);
     setSyncingTargetId(row.id);
     setNotice("");
     setError("");
@@ -778,7 +822,7 @@ export default function ScrapingRegistryPage() {
               <col style={{ width: "10%" }} />
               <col style={{ width: "9%" }} />
               <col style={{ width: "10%" }} />
-              <col style={{ width: "116px" }} />
+              <col style={{ width: "52px" }} />
             </colgroup>
             <thead>
               <tr>
@@ -817,21 +861,7 @@ export default function ScrapingRegistryPage() {
                       onChange={() => toggleTarget(row.id)}
                     />
                   </td>
-                  <td className="registry-table__store">
-                    <div>{row.name}</div>
-                    {row.is_active && !row.settings?.registry_delisted &&
-                      row.scrape_status === "configured" && row.license &&
-                      row.settings?.store_id && supportedPlatforms.has(row.platform) && (
-                      <button
-                        className="registry-button registry-button--quiet registry-store-sync"
-                        onClick={() => syncTarget(row)}
-                        disabled={stateLoading || Boolean(syncingTargetId)}
-                        aria-label={`Sync ${row.name} now`}
-                      >
-                        {syncingTargetId === row.id ? "Syncing..." : "Sync now"}
-                      </button>
-                    )}
-                  </td>
+                  <td className="registry-table__store">{row.name}</td>
                   <td>{row.city || "—"}</td>
                   <td>{row.region || "—"}</td>
                   <td>{row.market_type ? stateLabel(row.market_type) : "—"}</td>
@@ -854,18 +884,24 @@ export default function ScrapingRegistryPage() {
                   <td>
                     <div className="registry-row-actions">
                       <button
-                        className="registry-button registry-button--quiet"
-                        onClick={() => openTarget(row)}
+                        type="button"
+                        className="registry-row-menu-trigger"
+                        onClick={(event) => toggleRowMenu(row, event.currentTarget)}
                         disabled={syncingTargetId === row.id}
+                        aria-label={`Actions for ${row.name}`}
+                        aria-haspopup="menu"
+                        aria-expanded={openMenu?.row.id === row.id}
+                        title={syncingTargetId === row.id ? "Syncing store" : "Store actions"}
                       >
-                        Edit
-                      </button>
-                      <button
-                        className="registry-button registry-button--quiet registry-button--danger"
-                        onClick={() => setDeleting(row)}
-                        disabled={syncingTargetId === row.id}
-                      >
-                        Delete
+                        {syncingTargetId === row.id ? (
+                          <span className="registry-table-loading__spinner" aria-hidden="true" />
+                        ) : (
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="12" cy="5" r="1.6" />
+                            <circle cx="12" cy="12" r="1.6" />
+                            <circle cx="12" cy="19" r="1.6" />
+                          </svg>
+                        )}
                       </button>
                     </div>
                   </td>
@@ -886,6 +922,45 @@ export default function ScrapingRegistryPage() {
           </div>
         )}
       </section>
+      {openMenu && createPortal(
+        <div
+          ref={menuRef}
+          className="registry-row-menu"
+          role="menu"
+          aria-label={`Actions for ${openMenu.row.name}`}
+          style={{ top: openMenu.top, right: openMenu.right }}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+            event.preventDefault();
+            const items = [...menuRef.current.querySelectorAll("button:not(:disabled)")];
+            const index = items.indexOf(document.activeElement);
+            items[(index + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+          }}
+        >
+          {openMenu.row.is_active && !openMenu.row.settings?.registry_delisted &&
+            openMenu.row.scrape_status === "configured" && openMenu.row.license &&
+            openMenu.row.settings?.store_id && supportedPlatforms.has(openMenu.row.platform) && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={stateLoading || Boolean(syncingTargetId)}
+              onClick={() => syncTarget(openMenu.row)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.5 9A7 7 0 0 1 18 7l2 5M4 12l2 5a7 7 0 0 0 12.5-2" /></svg>
+              Sync now
+            </button>
+          )}
+          <button type="button" role="menuitem" onClick={() => { setOpenMenu(null); openTarget(openMenu.row); }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4.5-1 10-10-3.5-3.5-10 10L4 20ZM13.5 7l3.5 3.5M15 5.5l1.5-1.5a2 2 0 0 1 3 3L18 8.5" /></svg>
+            Edit
+          </button>
+          <button type="button" role="menuitem" className="registry-row-menu__danger" onClick={() => { setOpenMenu(null); setDeleting(openMenu.row); }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v6m4-6v6" /></svg>
+            Delete
+          </button>
+        </div>,
+        document.body,
+      )}
       {target && (
         <div className="registry-editor-backdrop">
           <form onSubmit={saveTarget} className="registry-editor">
