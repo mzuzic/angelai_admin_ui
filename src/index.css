@@ -182,6 +182,7 @@ input {
 .registry-button--quiet { padding: 6px 9px; }
 .registry-button--danger { border-color: #e6b6b6; color: #b63434; }
 .registry-row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.registry-store-sync { display: block; margin-top: 6px; }
 
 .registry-table-panel__toolbar { align-items: center; border-bottom: 1px solid var(--border); display: flex; gap: 18px; justify-content: space-between; padding: 16px 18px; }
 .registry-table-panel__actions { align-items: center; display: flex; gap: 8px; }

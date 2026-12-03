@@ -296,6 +296,8 @@ export const exportScrapeRegistry = (state, targetIds) => request('/api/scraping
 export const importScrapeRegistry = (body) => request('/api/scraping-registry/import', { method: 'POST', body })
 export const createScrapeTarget = (body) => request('/api/scraping-registry/targets', { method: 'POST', body })
 export const updateScrapeTarget = (id, body) => request(`/api/scraping-registry/targets/${id}`, { method: 'PUT', body })
+export const syncScrapeTarget = (id) => request(`/api/scraping-registry/targets/${id}/sync`, { method: 'POST' })
+export const getScrapeTargetSyncStatus = (taskId) => request(`/api/scraping-registry/targets/sync-status/${taskId}`)
 export const deleteScrapeTarget = (id) => request(`/api/scraping-registry/targets/${id}`, { method: 'DELETE' })
 export const disableScrapeTargets = (targetIds) => request('/api/scraping-registry/targets/bulk-disable', { method: 'POST', body: { target_ids: targetIds } })
 export const softDeleteScrapeTargets = (targetIds) => request('/api/scraping-registry/targets/bulk-delete', { method: 'POST', body: { target_ids: targetIds } })
