@@ -7,6 +7,7 @@ import {
   exportScrapeRegistry,
   exportScrapeRegistryRegions,
   getRegistryRefreshStatus,
+  getScrapeTargetSyncStatus,
   importScrapeRegistry,
   importScrapeRegistryRegions,
   listRegistrySources,
@@ -15,6 +16,7 @@ import {
   listScrapeTargets,
   refreshRegistrySource,
   softDeleteScrapeTargets,
+  syncScrapeTarget,
   updateRegistrySource,
   updateScrapeTarget,
 } from "../services/api.js";
@@ -192,6 +194,7 @@ export default function ScrapingRegistryPage() {
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [refreshProgress, setRefreshProgress] = useState(null);
+  const [syncingTargetId, setSyncingTargetId] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [selectedTargetIds, setSelectedTargetIds] = useState([]);
   const [bulkDeleting, setBulkDeleting] = useState(false);
@@ -364,6 +367,35 @@ export default function ScrapingRegistryPage() {
     }
   };
 
+  const syncTarget = async (row) => {
+    setSyncingTargetId(row.id);
+    setNotice("");
+    setError("");
+    try {
+      const queued = await syncScrapeTarget(row.id);
+      let status = await getScrapeTargetSyncStatus(queued.task_id);
+      while (status.state === "running") {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        status = await getScrapeTargetSyncStatus(queued.task_id);
+      }
+      if (status.state === "error")
+        throw new Error(status.error || "Store sync failed.");
+      if (status.result.status === "failed")
+        throw new Error(`${row.name}: ${status.result.error || "Store sync failed."}`);
+      await load();
+      setNotice(status.result.status === "empty_menu"
+        ? `${row.name} synced, but its menu is empty.`
+        : `${row.name} synced.`);
+      setError("");
+    } catch (requestError) {
+      setNotice("");
+      await load();
+      setError(requestError.message || "Store sync failed.");
+    } finally {
+      setSyncingTargetId(null);
+    }
+  };
+
   const toggleTarget = (targetId) =>
     setSelectedTargetIds((current) =>
       current.includes(targetId)
@@ -527,7 +559,7 @@ export default function ScrapingRegistryPage() {
                 setStateLoading(true);
                 setState(item.state);
               }}
-              disabled={stateLoading}
+              disabled={stateLoading || Boolean(syncingTargetId)}
             >
               {stateLabel(item.state)}{" "}
               <span>
@@ -785,7 +817,21 @@ export default function ScrapingRegistryPage() {
                       onChange={() => toggleTarget(row.id)}
                     />
                   </td>
-                  <td className="registry-table__store">{row.name}</td>
+                  <td className="registry-table__store">
+                    <div>{row.name}</div>
+                    {row.is_active && !row.settings?.registry_delisted &&
+                      row.scrape_status === "configured" && row.license &&
+                      row.settings?.store_id && supportedPlatforms.has(row.platform) && (
+                      <button
+                        className="registry-button registry-button--quiet registry-store-sync"
+                        onClick={() => syncTarget(row)}
+                        disabled={stateLoading || Boolean(syncingTargetId)}
+                        aria-label={`Sync ${row.name} now`}
+                      >
+                        {syncingTargetId === row.id ? "Syncing..." : "Sync now"}
+                      </button>
+                    )}
+                  </td>
                   <td>{row.city || "—"}</td>
                   <td>{row.region || "—"}</td>
                   <td>{row.market_type ? stateLabel(row.market_type) : "—"}</td>
@@ -810,12 +856,14 @@ export default function ScrapingRegistryPage() {
                       <button
                         className="registry-button registry-button--quiet"
                         onClick={() => openTarget(row)}
+                        disabled={syncingTargetId === row.id}
                       >
                         Edit
                       </button>
                       <button
                         className="registry-button registry-button--quiet registry-button--danger"
                         onClick={() => setDeleting(row)}
+                        disabled={syncingTargetId === row.id}
                       >
                         Delete
                       </button>
