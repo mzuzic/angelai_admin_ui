@@ -91,6 +91,7 @@ const SCRAPER_STATUS_OPTIONS = [
   ["configured-disabled", "Configured - Disabled"],
 ];
 const NO_SHOP_MENU_PLATFORM = "__no_shop_menu__";
+const UNREVIEWED_STATES = ["massachusetts", "ohio"];
 
 const LAST_SCRAPE_RESULT_OPTIONS = [
   ["fresh", "Fresh menu"],
@@ -564,6 +565,9 @@ export default function ScrapingRegistryPage() {
   };
 
   const activeState = overview.find((item) => item.state === state);
+  const stateTabs = [...overview].sort(
+    (a, b) => UNREVIEWED_STATES.indexOf(a.state) - UNREVIEWED_STATES.indexOf(b.state),
+  );
   const allVisibleSelected =
     filtered.length > 0 &&
     filtered.every((row) => selectedTargetIds.includes(row.id));
@@ -595,7 +599,7 @@ export default function ScrapingRegistryPage() {
       <section className="registry-state-bar" aria-label="State selector">
         <span className="registry-state-bar__label">State</span>
         <div className="registry-state-bar__controls">
-          {overview.map((item) => (
+          {stateTabs.map((item) => (
             <button
               key={item.state}
               className={`registry-state-button${state === item.state ? " is-active" : ""}`}
