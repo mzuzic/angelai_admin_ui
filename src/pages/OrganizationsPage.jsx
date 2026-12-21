@@ -560,6 +560,13 @@ export default function OrganizationsPage() {
   const [credentialDrafts, setCredentialDrafts] = useState({})
   const [removeCredential, setRemoveCredential] = useState(null)
   const detailRequest = useRef(0)
+  let marketingRecipientLimit = 100
+  let settingsDraftValid = true
+  try {
+    marketingRecipientLimit = JSON.parse(editForm?.settings || '{}')?.marketing_recipient_limit ?? 100
+  } catch {
+    settingsDraftValid = false
+  }
   const MODULES = [
     ['operations', 'Operations', 'Order pipeline, Metrc, credit, Route Planner — off by default'],
     ['marketing', 'Marketing', 'Marketing emails + Market Insights'],
@@ -868,6 +875,12 @@ export default function OrganizationsPage() {
       parsedSettings = JSON.parse(editForm.settings || '{}')
     } catch {
       setEditError('Settings must be valid JSON.')
+      setSavingOrg(false)
+      return
+    }
+    const recipientLimit = parsedSettings.marketing_recipient_limit
+    if (recipientLimit != null && (!Number.isInteger(recipientLimit) || recipientLimit < 1 || recipientLimit > 2147483647)) {
+      setEditError('Marketing email recipient limit must be a positive whole number.')
       setSavingOrg(false)
       return
     }
@@ -1428,17 +1441,27 @@ export default function OrganizationsPage() {
                           ['State / province', 'state_province'],
                           ['City', 'city'],
                           ['Postal code', 'postal_code'],
+                          ['Marketing email recipient limit', 'marketing_recipient_limit'],
                         ].map(([label, key]) => (
                           <label key={key} style={{ display: 'grid', gap: 6 }}>
                             <span style={{ fontSize: 11, color: 'var(--text-dim)', letterSpacing: '0.06em', fontWeight: 500 }}>
                               {label.toUpperCase()}
                             </span>
                             <input
-                              type="text"
-                              value={editForm[key]}
-                              onChange={(event) =>
-                                setEditForm((current) => ({ ...current, [key]: event.target.value }))
-                              }
+                              type={key === 'marketing_recipient_limit' ? 'number' : 'text'}
+                              min={key === 'marketing_recipient_limit' ? 1 : undefined}
+                              max={key === 'marketing_recipient_limit' ? 2147483647 : undefined}
+                              step={key === 'marketing_recipient_limit' ? 1 : undefined}
+                              disabled={key === 'marketing_recipient_limit' && !settingsDraftValid}
+                              value={key === 'marketing_recipient_limit' ? marketingRecipientLimit : editForm[key]}
+                              onChange={(event) => {
+                                const value = event.target.value
+                                if (key === 'marketing_recipient_limit') {
+                                  updateSettingsDraft((settings) => ({ ...settings, marketing_recipient_limit: value === '' ? '' : Number(value) }))
+                                } else {
+                                  setEditForm((current) => ({ ...current, [key]: value }))
+                                }
+                              }}
                               style={{
                                 width: '100%',
                                 padding: '10px 12px',
