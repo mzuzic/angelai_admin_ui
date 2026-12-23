@@ -569,7 +569,8 @@ export default function OrganizationsPage() {
   }
   const MODULES = [
     ['operations', 'Operations', 'Order pipeline, Metrc, credit, Route Planner — off by default'],
-    ['marketing', 'Marketing', 'Marketing emails + Market Insights'],
+    ['marketing', 'Marketing Emails', 'Recipient lists, email campaigns and send history'],
+    ['insights', 'Insights', 'Market Insights and AI Insights on data pages'],
     ['customer_service', 'Customer Service', 'Follow-up dashboards'],
     ['scripts', 'Scripts', 'Rep call-script assignments'],
     ['quickbooks', 'QuickBooks', 'Built-in QuickBooks receivables dashboard'],
