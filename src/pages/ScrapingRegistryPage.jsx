@@ -121,6 +121,17 @@ function formatDate(value) {
       });
 }
 
+function registryRefreshStatus(source) {
+  const timestamp = Date.parse(source?.last_refresh_at);
+  if (source?.last_refresh_error) return { tone: "overdue", label: "Last attempt failed" };
+  if (!Number.isFinite(timestamp)) return { tone: "missing", label: "No refresh recorded" };
+
+  const ageInDays = (Date.now() - timestamp) / (24 * 60 * 60 * 1000);
+  if (ageInDays <= 14) return { tone: "fresh", label: "Up to date" };
+  if (ageInDays <= 28) return { tone: "aging", label: "Over 2 weeks old" };
+  return { tone: "overdue", label: "Over 4 weeks old" };
+}
+
 function scraperStatus(row, supportedPlatforms) {
   if (row.settings?.registry_delisted)
     return {
@@ -269,6 +280,8 @@ export default function ScrapingRegistryPage() {
     };
   }, [state]);
   const source = sources.find((row) => row.state === state);
+  const refreshStatus = registryRefreshStatus(source);
+  const refreshDate = source?.last_refresh_at;
   const sourceParserMessage =
     source?.parser_message || "No parser configured for this source.";
   useEffect(() => {
@@ -348,6 +361,7 @@ export default function ScrapingRegistryPage() {
     try {
       setRefreshing(true);
       setRefreshProgress(null);
+      setNotice("");
       setError("");
       const row = source
         ? await updateRegistrySource(source.id, { ...source, url: sourceUrl })
@@ -379,8 +393,9 @@ export default function ScrapingRegistryPage() {
           ? `Registry refreshed: ${result.added} added, ${result.updated} updated.`
           : `Registry refreshed: ${result.added} added, ${result.updated} updated, ${result.matched} linked.`,
       );
-      load();
+      await load();
     } catch (requestError) {
+      await load();
       setError(requestError.message);
     } finally {
       setRefreshing(false);
@@ -604,6 +619,7 @@ export default function ScrapingRegistryPage() {
               key={item.state}
               className={`registry-state-button${state === item.state ? " is-active" : ""}`}
               onClick={() => {
+                if (item.state === state) return;
                 setStateLoading(true);
                 setState(item.state);
               }}
@@ -618,7 +634,7 @@ export default function ScrapingRegistryPage() {
         </div>
       </section>
       <section className="registry-source">
-        <div className="registry-section-heading">
+        <div className="registry-section-heading registry-source__heading">
           <div>
             <h2>Registry source</h2>
             <p>
@@ -627,6 +643,17 @@ export default function ScrapingRegistryPage() {
                 : "Refresh updates the official retailer list and links verified menu integrations."}
             </p>
           </div>
+          {!stateLoading && (
+            <div className="registry-source__refresh">
+              <span>{source?.last_refresh_error ? "Last registry refresh attempt" : "Last registry refresh"}</span>
+              <span className={`registry-status registry-status--${refreshStatus.tone}`}>
+                {Number.isFinite(Date.parse(refreshDate)) && (
+                  <><time dateTime={refreshDate}>{formatDate(refreshDate)}</time>{" · "}</>
+                )}
+                {refreshStatus.label}
+              </span>
+            </div>
+          )}
         </div>
         <div className="registry-source__controls">
           <input
